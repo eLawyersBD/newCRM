@@ -1,0 +1,269 @@
+// Personal Business CRM — Core Relational Data Model (Prisma + MySQL)
+// Defines Users, Employees, Leads, and Clients with normalized foreign keys,
+// referential actions, MySQL-safe column widths, and query-driven indexes.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// Domain Enums
+// ============================================================================
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  EMPLOYEE
+  VIEWER
+}
+
+enum VisibilityScope {
+  OWN_RECORDS
+  ASSIGNED_RECORDS
+  DEPARTMENT_RECORDS
+  ALL_RECORDS
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  SUSPENDED
+  TERMINATED
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  INTERESTED
+  QUALIFIED
+  PROPOSAL_SENT
+  NEGOTIATION
+  CONVERTED
+  LOST
+  ON_HOLD
+}
+
+enum LeadSource {
+  WEBSITE
+  FACEBOOK
+  LINKEDIN
+  GOOGLE
+  REFERRAL
+  DIRECT_CONTACT
+  EMAIL_CAMPAIGN
+  ADVERTISEMENT
+  OTHER
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ClientType {
+  INDIVIDUAL
+  CORPORATE
+  PARTNERSHIP
+  GOVERNMENT
+  ORGANIZATION
+}
+
+enum ClientStatus {
+  ACTIVE
+  INACTIVE
+  POTENTIAL
+  SUSPENDED
+  BLACKLISTED
+}
+
+// ============================================================================
+// Core Models: User, Employee, Lead, Client
+// ============================================================================
+
+model User {
+  id              String          @id @default(uuid()) @db.Char(36)
+  email           String          @unique @db.VarChar(191)
+  passwordHash    String?         @map("password_hash") @db.VarChar(255)
+  authProvider    String          @default("local") @map("auth_provider") @db.VarChar(50)
+  externalUid     String?         @unique @map("external_uid") @db.VarChar(191)
+  role            UserRole        @default(EMPLOYEE)
+  visibilityScope VisibilityScope @default(ASSIGNED_RECORDS) @map("visibility_scope")
+  isActive        Boolean         @default(true) @map("is_active")
+  emailVerified   Boolean         @default(false) @map("email_verified")
+  lastLoginAt     DateTime?       @map("last_login_at")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  deletedAt       DateTime?       @map("deleted_at")
+
+  // 1-to-1 link to Employee profile
+  employee Employee?
+
+  // Audit ownership relations
+  createdLeads   Lead[]   @relation("LeadCreator")
+  updatedLeads   Lead[]   @relation("LeadUpdater")
+  createdClients Client[] @relation("ClientCreator")
+  updatedClients Client[] @relation("ClientUpdater")
+
+  @@index([role, isActive], map: "idx_users_role_active")
+  @@index([deletedAt], map: "idx_users_deleted_at")
+  @@map("users")
+}
+
+model Employee {
+  id           String           @id @default(uuid()) @db.Char(36)
+  employeeCode String           @unique @map("employee_code") @db.VarChar(32)
+  userId       String           @unique @map("user_id") @db.Char(36)
+  managerId    String?          @map("manager_id") @db.Char(36)
+  fullName     String           @map("full_name") @db.VarChar(150)
+  workEmail    String           @unique @map("work_email") @db.VarChar(191)
+  phone        String?          @db.VarChar(32)
+  altPhone     String?          @map("alt_phone") @db.VarChar(32)
+  whatsapp     String?          @db.VarChar(32)
+  department   String           @db.VarChar(100)
+  designation  String           @db.VarChar(100)
+  status       EmploymentStatus @default(ACTIVE)
+  joinedAt     DateTime?        @map("joined_at") @db.Date
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+  deletedAt    DateTime?        @map("deleted_at")
+
+  // Foreign Keys & Relations
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  manager       Employee?  @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  directReports Employee[] @relation("EmployeeManager")
+
+  // CRM Assignment Relations
+  assignedLeads  Lead[]   @relation("LeadAssignee")
+  managedClients Client[] @relation("ClientRelationshipManager")
+
+  @@index([department, status], map: "idx_employees_dept_status")
+  @@index([managerId], map: "idx_employees_manager_id")
+  @@index([fullName], map: "idx_employees_full_name")
+  @@index([deletedAt], map: "idx_employees_deleted_at")
+  @@map("employees")
+}
+
+model Lead {
+  id                String     @id @default(uuid()) @db.Char(36)
+  leadCode          String     @unique @map("lead_code") @db.VarChar(32)
+  leadName          String     @map("lead_name") @db.VarChar(191)
+  companyName       String?    @map("company_name") @db.VarChar(191)
+  contactPerson     String?    @map("contact_person") @db.VarChar(150)
+  phone             String?    @db.VarChar(32)
+  altPhone          String?    @map("alt_phone") @db.VarChar(32)
+  email             String?    @db.VarChar(191)
+  whatsapp          String?    @db.VarChar(32)
+  website           String?    @db.VarChar(255)
+  address           String?    @db.Text
+  city              String?    @db.VarChar(100)
+  country           String?    @db.VarChar(100)
+  industry          String?    @db.VarChar(100)
+  leadSource        LeadSource @default(OTHER) @map("lead_source")
+  leadCategory      String?    @map("lead_category") @db.VarChar(100)
+  interestedProduct String?    @map("interested_product") @db.VarChar(191)
+  status            LeadStatus @default(NEW)
+  priority          Priority   @default(MEDIUM)
+  estimatedValue    Decimal    @default(0.00) @map("estimated_value") @db.Decimal(14, 2)
+  description       String?    @db.Text
+  notes             String?    @db.Text
+  nextFollowUpDate  DateTime?  @map("next_follow_up_date") @db.Date
+  convertedAt       DateTime?  @map("converted_at")
+
+  // Foreign Keys
+  assignedToId String? @map("assigned_to_id") @db.Char(36)
+  createdById  String  @map("created_by_id") @db.Char(36)
+  updatedById  String? @map("updated_by_id") @db.Char(36)
+
+  // Concurrency & Soft-Delete Metadata
+  version   Int       @default(1)
+  isDeleted Boolean   @default(false) @map("is_deleted")
+  deletedAt DateTime? @map("deleted_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  assignedTo      Employee? @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdBy       User      @relation("LeadCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  updatedBy       User?     @relation("LeadUpdater", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  convertedClient Client?   @relation("LeadToClientConversion")
+
+  // Duplicate detection & search indexes
+  @@index([email], map: "idx_leads_email")
+  @@index([phone], map: "idx_leads_phone")
+  @@index([companyName], map: "idx_leads_company_name")
+  // Pipeline, assignment, and follow-up queue indexes
+  @@index([status, priority], map: "idx_leads_status_priority")
+  @@index([leadSource, status], map: "idx_leads_source_status")
+  @@index([assignedToId, status], map: "idx_leads_assignee_status")
+  @@index([nextFollowUpDate], map: "idx_leads_next_followup_date")
+  @@index([isDeleted, createdAt], map: "idx_leads_deleted_created")
+  @@index([createdById], map: "idx_leads_created_by")
+  @@index([updatedById], map: "idx_leads_updated_by")
+  @@map("leads")
+}
+
+model Client {
+  id               String       @id @default(uuid()) @db.Char(36)
+  clientCode       String       @unique @map("client_code") @db.VarChar(32)
+  clientName       String       @map("client_name") @db.VarChar(191)
+  companyName      String?      @map("company_name") @db.VarChar(191)
+  clientType       ClientType   @default(CORPORATE) @map("client_type")
+  contactPerson    String?      @map("contact_person") @db.VarChar(150)
+  phone            String?      @db.VarChar(32)
+  altPhone         String?      @map("alt_phone") @db.VarChar(32)
+  email            String?      @db.VarChar(191)
+  whatsapp         String?      @db.VarChar(32)
+  website          String?      @db.VarChar(255)
+  billingAddress   String?      @map("billing_address") @db.Text
+  officeAddress    String?      @map("office_address") @db.Text
+  city             String?      @db.VarChar(100)
+  country          String?      @db.VarChar(100)
+  industry         String?      @db.VarChar(100)
+  tin              String?      @db.VarChar(64)
+  binVat           String?      @map("bin_vat") @db.VarChar(64)
+  clientCategory   String?      @map("client_category") @db.VarChar(100)
+  status           ClientStatus @default(ACTIVE)
+  registrationDate DateTime     @default(now()) @map("registration_date") @db.Date
+  notes            String?      @db.Text
+
+  // Foreign Keys
+  assignedToId String? @map("assigned_to_id") @db.Char(36)
+  sourceLeadId String? @unique @map("source_lead_id") @db.Char(36)
+  createdById  String  @map("created_by_id") @db.Char(36)
+  updatedById  String? @map("updated_by_id") @db.Char(36)
+
+  // Concurrency & Soft-Delete Metadata
+  version   Int       @default(1)
+  isDeleted Boolean   @default(false) @map("is_deleted")
+  deletedAt DateTime? @map("deleted_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  assignedTo Employee? @relation("ClientRelationshipManager", fields: [assignedToId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  sourceLead Lead?     @relation("LeadToClientConversion", fields: [sourceLeadId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdBy  User      @relation("ClientCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  updatedBy  User?     @relation("ClientUpdater", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  // Search, tax/VAT lookup, RM assignment, and reporting indexes
+  @@index([email], map: "idx_clients_email")
+  @@index([phone], map: "idx_clients_phone")
+  @@index([companyName], map: "idx_clients_company_name")
+  @@index([tin], map: "idx_clients_tin")
+  @@index([binVat], map: "idx_clients_bin_vat")
+  @@index([status, clientType], map: "idx_clients_status_type")
+  @@index([assignedToId, status], map: "idx_clients_assignee_status")
+  @@index([registrationDate], map: "idx_clients_registration_date")
+  @@index([isDeleted, createdAt], map: "idx_clients_deleted_created")
+  @@index([createdById], map: "idx_clients_created_by")
+  @@index([updatedById], map: "idx_clients_updated_by")
+  @@map("clients")
+}

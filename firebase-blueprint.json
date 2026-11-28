@@ -1,0 +1,392 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Authenticated company user profile and role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["Super Admin", "Admin", "Manager", "Employee", "Viewer"] },
+        "department": { "type": "string", "maxLength": 80 },
+        "designation": { "type": "string", "maxLength": 80 },
+        "visibilityScope": { "type": "string", "enum": ["Own Records", "Assigned Records", "Department Records", "All Records"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "role", "visibilityScope", "active", "createdAt", "updatedAt"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "Sales lead record with sequential code, status pipeline, and conversion link.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 24, "pattern": "^LD-[0-9]{6}$" },
+        "leadName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "companyName": { "type": "string", "maxLength": 140 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "altPhone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 180 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "website": { "type": "string", "maxLength": 240 },
+        "address": { "type": "string", "maxLength": 300 },
+        "country": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "industry": { "type": "string", "maxLength": 80 },
+        "leadSource": { "type": "string", "maxLength": 60 },
+        "leadCategory": { "type": "string", "maxLength": 60 },
+        "interestedProduct": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["New", "Contacted", "Interested", "Qualified", "Proposal Sent", "Negotiation", "Converted", "Lost", "On Hold"] },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "estimatedValue": { "type": "number" },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "nextFollowUpDate": { "type": "string", "maxLength": 40 },
+        "convertedClientId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer" },
+        "isDeleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "leadName", "status", "priority", "leadSource", "assignedToUid", "ownerId", "version", "isDeleted", "createdAt", "updatedAt"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Business client account converted from a lead or registered directly.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 24, "pattern": "^CL-[0-9]{6}$" },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "companyName": { "type": "string", "maxLength": 140 },
+        "clientType": { "type": "string", "enum": ["Individual", "Corporate", "Partnership", "Government", "Organization"] },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "altPhone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 180 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "website": { "type": "string", "maxLength": 240 },
+        "billingAddress": { "type": "string", "maxLength": 300 },
+        "officeAddress": { "type": "string", "maxLength": 300 },
+        "country": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "industry": { "type": "string", "maxLength": 80 },
+        "tin": { "type": "string", "maxLength": 60 },
+        "binVat": { "type": "string", "maxLength": 60 },
+        "clientCategory": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Active", "Inactive", "Potential", "Suspended", "Blacklisted"] },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 120 },
+        "registrationDate": { "type": "string", "maxLength": 40 },
+        "sourceLeadId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer" },
+        "isDeleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "clientName", "clientType", "status", "assignedToUid", "ownerId", "version", "isDeleted", "createdAt", "updatedAt"]
+    },
+    "Contact": {
+      "title": "Client Contact Person",
+      "description": "Individual contact person associated with a client company.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 24, "pattern": "^CN-[0-9]{6}$" },
+        "clientId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "contactName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "designation": { "type": "string", "maxLength": 80 },
+        "department": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 180 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "linkedin": { "type": "string", "maxLength": 240 },
+        "isPrimary": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "clientId", "contactName", "isPrimary", "ownerId", "assignedToUid", "createdAt", "updatedAt"]
+    },
+    "FollowUp": {
+      "title": "Follow-up",
+      "description": "Scheduled follow-up linked to a lead or client with reminder setting.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 24, "pattern": "^FU-[0-9]{6}$" },
+        "relatedType": { "type": "string", "enum": ["Lead", "Client"] },
+        "relatedId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "relatedName": { "type": "string", "maxLength": 140 },
+        "followUpType": { "type": "string", "maxLength": 60 },
+        "followUpDate": { "type": "string", "maxLength": 32 },
+        "followUpTime": { "type": "string", "maxLength": 16 },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 120 },
+        "previousDiscussion": { "type": "string", "maxLength": 2000 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "nextAction": { "type": "string", "maxLength": 500 },
+        "reminderOption": { "type": "string", "enum": ["15 Minutes Before", "30 Minutes Before", "1 Hour Before", "1 Day Before", "Custom Reminder"] },
+        "status": { "type": "string", "enum": ["Pending", "Completed", "Rescheduled", "Cancelled", "Overdue"] },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "relatedType", "relatedId", "followUpType", "followUpDate", "followUpTime", "assignedToUid", "reminderOption", "status", "ownerId", "version", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "CRM task assigned to an employee and linked to a lead or client.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 24, "pattern": "^TS-[0-9]{6}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "relatedType": { "type": "string", "enum": ["Lead", "Client", "General"] },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "relatedName": { "type": "string", "maxLength": 140 },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 120 },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "status": { "type": "string", "enum": ["To Do", "In Progress", "Pending", "Completed", "Cancelled"] },
+        "completionDate": { "type": "string", "maxLength": 32 },
+        "completionNotes": { "type": "string", "maxLength": 2000 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "title", "relatedType", "assignedToUid", "dueDate", "priority", "status", "ownerId", "version", "createdAt", "updatedAt"]
+    },
+    "Activity": {
+      "title": "Activity Log",
+      "description": "Chronological interaction record for leads and clients.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 24, "pattern": "^AC-[0-9]{6}$" },
+        "activityType": { "type": "string", "maxLength": 80 },
+        "relatedType": { "type": "string", "enum": ["Lead", "Client"] },
+        "relatedId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "relatedName": { "type": "string", "maxLength": 140 },
+        "activityDate": { "type": "string", "maxLength": 32 },
+        "activityTime": { "type": "string", "maxLength": 16 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "outcome": { "type": "string", "maxLength": 600 },
+        "nextAction": { "type": "string", "maxLength": 500 },
+        "nextFollowUpDate": { "type": "string", "maxLength": 32 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "activityType", "relatedType", "relatedId", "activityDate", "activityTime", "description", "ownerId", "assignedToUid", "createdAt"]
+    },
+    "Meeting": {
+      "title": "Meeting",
+      "description": "Scheduled client or lead meeting with agenda, minutes, and outcome.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 24, "pattern": "^MT-[0-9]{6}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "relatedType": { "type": "string", "enum": ["Lead", "Client", "Internal"] },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "relatedName": { "type": "string", "maxLength": 140 },
+        "meetingType": { "type": "string", "enum": ["In-Person", "Online Video", "Phone Call", "Office Visit", "Site Visit"] },
+        "meetingDate": { "type": "string", "maxLength": 32 },
+        "startTime": { "type": "string", "maxLength": 16 },
+        "endTime": { "type": "string", "maxLength": 16 },
+        "location": { "type": "string", "maxLength": 240 },
+        "meetingLink": { "type": "string", "maxLength": 300 },
+        "participants": { "type": "string", "maxLength": 500 },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 120 },
+        "agenda": { "type": "string", "maxLength": 2000 },
+        "minutes": { "type": "string", "maxLength": 4000 },
+        "outcome": { "type": "string", "maxLength": 1000 },
+        "nextMeetingDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["Upcoming", "Completed", "Cancelled"] },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "title", "relatedType", "meetingType", "meetingDate", "startTime", "endTime", "assignedToUid", "status", "ownerId", "version", "createdAt", "updatedAt"]
+    },
+    "Opportunity": {
+      "title": "Sales Opportunity",
+      "description": "Revenue deal tracked in the sales pipeline.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 24, "pattern": "^OP-[0-9]{6}$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "relatedType": { "type": "string", "enum": ["Lead", "Client"] },
+        "relatedId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "relatedName": { "type": "string", "maxLength": 140 },
+        "value": { "type": "number" },
+        "stage": { "type": "string", "enum": ["Discovery", "Proposal", "Negotiation", "Closed Won", "Closed Lost"] },
+        "probability": { "type": "integer" },
+        "expectedCloseDate": { "type": "string", "maxLength": 32 },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "title", "relatedType", "relatedId", "value", "stage", "probability", "expectedCloseDate", "assignedToUid", "ownerId", "version", "createdAt", "updatedAt"]
+    },
+    "DocumentRecord": {
+      "title": "Document Metadata",
+      "description": "File attachment reference linked to a lead, client, or task.",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "sizeBytes": { "type": "integer" },
+        "relatedType": { "type": "string", "enum": ["Lead", "Client", "Task", "Company"] },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "relatedName": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assignedToUid": { "type": "string", "maxLength": 128 },
+        "uploadedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fileName", "mimeType", "sizeBytes", "relatedType", "ownerId", "assignedToUid", "createdAt"]
+    },
+    "Notification": {
+      "title": "In-App Notification",
+      "description": "User notification record with read/unread status.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["New Lead Assigned", "New Task Assigned", "Follow-up Reminder", "Meeting Reminder", "Overdue Task", "Client Update", "Task Completed", "Important Announcement"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "relatedType": { "type": "string", "maxLength": 40 },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "message", "recipientUid", "read", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Immutable security and business mutation audit trail.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "entityType", "entityId", "summary", "actorUid", "createdAt"]
+    },
+    "CompanySettings": {
+      "title": "Company Settings",
+      "description": "Single-company configuration, master lists, currency, and date formats.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "email": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 300 },
+        "currency": { "type": "string", "maxLength": 12 },
+        "dateFormat": { "type": "string", "maxLength": 32 },
+        "timeFormat": { "type": "string", "enum": ["12h", "24h"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "currency", "dateFormat", "timeFormat", "updatedAt"]
+    },
+    "SequenceCounter": {
+      "title": "Sequence Counter",
+      "description": "Atomic sequence counter for generating predictable business IDs.",
+      "type": "object",
+      "properties": {
+        "prefix": { "type": "string", "maxLength": 8 },
+        "value": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["prefix", "value", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private employee profile and role permissions document."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Admin role registry used for RBAC authorization lookups."
+    },
+    "/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/Lead" },
+      "description": "Company sales leads collection."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Company client accounts collection."
+    },
+    "/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "Client contact persons collection."
+    },
+    "/followups/{followUpId}": {
+      "schema": { "$ref": "#/entities/FollowUp" },
+      "description": "Scheduled follow-ups for leads and clients."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Company tasks and assignments."
+    },
+    "/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/Activity" },
+      "description": "Chronological interaction logs for leads and clients."
+    },
+    "/meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/Meeting" },
+      "description": "Scheduled meetings and outcomes."
+    },
+    "/opportunities/{opportunityId}": {
+      "schema": { "$ref": "#/entities/Opportunity" },
+      "description": "Sales opportunities pipeline."
+    },
+    "/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/DocumentRecord" },
+      "description": "Document metadata records."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "In-app notifications per recipient."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable append-only audit log entries."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CompanySettings" },
+      "description": "Company settings and master configuration."
+    },
+    "/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/SequenceCounter" },
+      "description": "Transactional ID sequence counters (LD, CL, TS, FU, MT, AC, OP, CN)."
+    }
+  }
+}

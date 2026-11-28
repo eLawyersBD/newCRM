@@ -1,0 +1,741 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1 / Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives (Phase 3) ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'info.mondalrjsc@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isRequiredString(data, field, minLen, maxLen) {
+      return (field in data) && data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen;
+    }
+
+    // --- Validation Blueprints (Pillar 2) ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'visibilityScope', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'role', 'department', 'designation', 'visibilityScope', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isRequiredString(data, 'name', 1, 120)
+        && isRequiredString(data, 'email', 3, 180)
+        && isOptionalString(data, 'phone', 40)
+        && data.role in ['Super Admin', 'Admin', 'Manager', 'Employee', 'Viewer']
+        && isOptionalString(data, 'department', 80)
+        && isOptionalString(data, 'designation', 80)
+        && data.visibilityScope in ['Own Records', 'Assigned Records', 'Department Records', 'All Records']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll(['code', 'leadName', 'status', 'priority', 'leadSource', 'assignedToUid', 'ownerId', 'version', 'isDeleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'code', 'leadName', 'companyName', 'contactPerson', 'phone', 'altPhone', 'email',
+          'whatsapp', 'website', 'address', 'country', 'city', 'industry', 'leadSource',
+          'leadCategory', 'interestedProduct', 'status', 'priority', 'estimatedValue',
+          'assignedToUid', 'assignedToName', 'description', 'notes', 'nextFollowUpDate',
+          'convertedClientId', 'ownerId', 'version', 'isDeleted', 'createdAt', 'updatedAt'
+        ])
+        && isRequiredString(data, 'code', 4, 24)
+        && data.code.matches('^LD-[0-9]{6}$')
+        && isRequiredString(data, 'leadName', 1, 140)
+        && isOptionalString(data, 'companyName', 140)
+        && isOptionalString(data, 'contactPerson', 120)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'altPhone', 40)
+        && isOptionalString(data, 'email', 180)
+        && isOptionalString(data, 'whatsapp', 40)
+        && isOptionalString(data, 'website', 240)
+        && isOptionalString(data, 'address', 300)
+        && isOptionalString(data, 'country', 80)
+        && isOptionalString(data, 'city', 80)
+        && isOptionalString(data, 'industry', 80)
+        && isRequiredString(data, 'leadSource', 1, 60)
+        && isOptionalString(data, 'leadCategory', 60)
+        && isOptionalString(data, 'interestedProduct', 160)
+        && data.status in ['New', 'Contacted', 'Interested', 'Qualified', 'Proposal Sent', 'Negotiation', 'Converted', 'Lost', 'On Hold']
+        && data.priority in ['Low', 'Medium', 'High', 'Urgent']
+        && (!('estimatedValue' in data) || (data.estimatedValue is number && data.estimatedValue >= 0))
+        && isValidId(data.assignedToUid)
+        && isOptionalString(data, 'assignedToName', 120)
+        && isOptionalString(data, 'description', 2000)
+        && isOptionalString(data, 'notes', 4000)
+        && isOptionalString(data, 'nextFollowUpDate', 40)
+        && isOptionalString(data, 'convertedClientId', 128)
+        && isValidId(data.ownerId)
+        && data.version is int && data.version >= 1
+        && data.isDeleted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['code', 'clientName', 'clientType', 'status', 'assignedToUid', 'ownerId', 'version', 'isDeleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'code', 'clientName', 'companyName', 'clientType', 'contactPerson', 'phone', 'altPhone',
+          'email', 'whatsapp', 'website', 'billingAddress', 'officeAddress', 'country', 'city',
+          'industry', 'tin', 'binVat', 'clientCategory', 'status', 'assignedToUid', 'assignedToName',
+          'registrationDate', 'sourceLeadId', 'notes', 'ownerId', 'version', 'isDeleted', 'createdAt', 'updatedAt'
+        ])
+        && isRequiredString(data, 'code', 4, 24)
+        && data.code.matches('^CL-[0-9]{6}$')
+        && isRequiredString(data, 'clientName', 1, 140)
+        && isOptionalString(data, 'companyName', 140)
+        && data.clientType in ['Individual', 'Corporate', 'Partnership', 'Government', 'Organization']
+        && isOptionalString(data, 'contactPerson', 120)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'altPhone', 40)
+        && isOptionalString(data, 'email', 180)
+        && isOptionalString(data, 'whatsapp', 40)
+        && isOptionalString(data, 'website', 240)
+        && isOptionalString(data, 'billingAddress', 300)
+        && isOptionalString(data, 'officeAddress', 300)
+        && isOptionalString(data, 'country', 80)
+        && isOptionalString(data, 'city', 80)
+        && isOptionalString(data, 'industry', 80)
+        && isOptionalString(data, 'tin', 60)
+        && isOptionalString(data, 'binVat', 60)
+        && isOptionalString(data, 'clientCategory', 60)
+        && data.status in ['Active', 'Inactive', 'Potential', 'Suspended', 'Blacklisted']
+        && isValidId(data.assignedToUid)
+        && isOptionalString(data, 'assignedToName', 120)
+        && isOptionalString(data, 'registrationDate', 40)
+        && isOptionalString(data, 'sourceLeadId', 128)
+        && isOptionalString(data, 'notes', 4000)
+        && isValidId(data.ownerId)
+        && data.version is int && data.version >= 1
+        && data.isDeleted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll(['code', 'clientId', 'contactName', 'isPrimary', 'ownerId', 'assignedToUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'code', 'clientId', 'contactName', 'designation', 'department', 'phone',
+          'email', 'whatsapp', 'linkedin', 'isPrimary', 'notes', 'ownerId', 'assignedToUid', 'createdAt', 'updatedAt'
+        ])
+        && isRequiredString(data, 'code', 4, 24)
+        && data.code.matches('^CN-[0-9]{6}$')
+        && isValidId(data.clientId)
+        && isRequiredString(data, 'contactName', 1, 120)
+        && isOptionalString(data, 'designation', 80)
+        && isOptionalString(data, 'department', 80)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'email', 180)
+        && isOptionalString(data, 'whatsapp', 40)
+        && isOptionalString(data, 'linkedin', 240)
+        && data.isPrimary is bool
+        && isOptionalString(data, 'notes', 1000)
+        && isValidId(data.ownerId)
+        && isValidId(data.assignedToUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFollowUp(data) {
+      return data.keys().hasAll(['code', 'relatedType', 'relatedId', 'followUpType', 'followUpDate', 'followUpTime', 'assignedToUid', 'reminderOption', 'status', 'ownerId', 'version', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'code', 'relatedType', 'relatedId', 'relatedName', 'followUpType', 'followUpDate',
+          'followUpTime', 'assignedToUid', 'assignedToName', 'previousDiscussion', 'description',
+          'nextAction', 'reminderOption', 'status', 'ownerId', 'version', 'createdAt', 'updatedAt'
+        ])
+        && isRequiredString(data, 'code', 4, 24)
+        && data.code.matches('^FU-[0-9]{6}$')
+        && data.relatedType in ['Lead', 'Client']
+        && isValidId(data.relatedId)
+        && isOptionalString(data, 'relatedName', 140)
+        && isRequiredString(data, 'followUpType', 1, 60)
+        && isRequiredString(data, 'followUpDate', 4, 32)
+        && isRequiredString(data, 'followUpTime', 2, 16)
+        && isValidId(data.assignedToUid)
+        && isOptionalString(data, 'assignedToName', 120)
+        && isOptionalString(data, 'previousDiscussion', 2000)
+        && isOptionalString(data, 'description', 2000)
+        && isOptionalString(data, 'nextAction', 500)
+        && data.reminderOption in ['15 Minutes Before', '30 Minutes Before', '1 Hour Before', '1 Day Before', 'Custom Reminder']
+        && data.status in ['Pending', 'Completed', 'Rescheduled', 'Cancelled', 'Overdue']
+        && isValidId(data.ownerId)
+        && data.version is int && data.version >= 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['code', 'title', 'relatedType', 'assignedToUid', 'dueDate', 'priority', 'status', 'ownerId', 'version', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'code', 'title', 'description', 'relatedType', 'relatedId', 'relatedName',
+          'assignedToUid', 'assignedToName', 'startDate', 'dueDate', 'priority', 'status',
+          'completionDate', 'completionNotes', 'ownerId', 'version', 'createdAt', 'updatedAt'
+        ])
+        && isRequiredString(data, 'code', 4, 24)
+        && data.code.matches('^TS-[0-9]{6}$')
+        && isRequiredString(data, 'title', 1, 180)
+        && isOptionalString(data, 'description', 2000)
+        && data.relatedType in ['Lead', 'Client', 'General']
+        && isOptionalString(data, 'relatedId', 128)
+        && isOptionalString(data, 'relatedName', 140)
+        && isValidId(data.assignedToUid)
+        && isOptionalString(data, 'assignedToName', 120)
+        && isOptionalString(data, 'startDate', 32)
+        && isRequiredString(data, 'dueDate', 4, 32)
+        && data.priority in ['Low', 'Medium', 'High', 'Urgent']
+        && data.status in ['To Do', 'In Progress', 'Pending', 'Completed', 'Cancelled']
+        && isOptionalString(data, 'completionDate', 32)
+        && isOptionalString(data, 'completionNotes', 2000)
+        && isValidId(data.ownerId)
+        && data.version is int && data.version >= 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['code', 'activityType', 'relatedType', 'relatedId', 'activityDate', 'activityTime', 'description', 'ownerId', 'assignedToUid', 'createdAt'])
+        && data.keys().hasOnly([
+          'code', 'activityType', 'relatedType', 'relatedId', 'relatedName', 'activityDate',
+          'activityTime', 'description', 'outcome', 'nextAction', 'nextFollowUpDate',
+          'ownerId', 'assignedToUid', 'createdByName', 'createdAt'
+        ])
+        && isRequiredString(data, 'code', 4, 24)
+        && data.code.matches('^AC-[0-9]{6}$')
+        && isRequiredString(data, 'activityType', 1, 80)
+        && data.relatedType in ['Lead', 'Client']
+        && isValidId(data.relatedId)
+        && isOptionalString(data, 'relatedName', 140)
+        && isRequiredString(data, 'activityDate', 4, 32)
+        && isRequiredString(data, 'activityTime', 2, 16)
+        && isRequiredString(data, 'description', 1, 2000)
+        && isOptionalString(data, 'outcome', 600)
+        && isOptionalString(data, 'nextAction', 500)
+        && isOptionalString(data, 'nextFollowUpDate', 32)
+        && isValidId(data.ownerId)
+        && isValidId(data.assignedToUid)
+        && isOptionalString(data, 'createdByName', 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMeeting(data) {
+      return data.keys().hasAll(['code', 'title', 'relatedType', 'meetingType', 'meetingDate', 'startTime', 'endTime', 'assignedToUid', 'status', 'ownerId', 'version', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'code', 'title', 'relatedType', 'relatedId', 'relatedName', 'meetingType',
+          'meetingDate', 'startTime', 'endTime', 'location', 'meetingLink', 'participants',
+          'assignedToUid', 'assignedToName', 'agenda', 'minutes', 'outcome',
+          'nextMeetingDate', 'status', 'ownerId', 'version', 'createdAt', 'updatedAt'
+        ])
+        && isRequiredString(data, 'code', 4, 24)
+        && data.code.matches('^MT-[0-9]{6}$')
+        && isRequiredString(data, 'title', 1, 180)
+        && data.relatedType in ['Lead', 'Client', 'Internal']
+        && isOptionalString(data, 'relatedId', 128)
+        && isOptionalString(data, 'relatedName', 140)
+        && data.meetingType in ['In-Person', 'Online Video', 'Phone Call', 'Office Visit', 'Site Visit']
+        && isRequiredString(data, 'meetingDate', 4, 32)
+        && isRequiredString(data, 'startTime', 2, 16)
+        && isRequiredString(data, 'endTime', 2, 16)
+        && isOptionalString(data, 'location', 240)
+        && isOptionalString(data, 'meetingLink', 300)
+        && isOptionalString(data, 'participants', 500)
+        && isValidId(data.assignedToUid)
+        && isOptionalString(data, 'assignedToName', 120)
+        && isOptionalString(data, 'agenda', 2000)
+        && isOptionalString(data, 'minutes', 4000)
+        && isOptionalString(data, 'outcome', 1000)
+        && isOptionalString(data, 'nextMeetingDate', 32)
+        && data.status in ['Upcoming', 'Completed', 'Cancelled']
+        && isValidId(data.ownerId)
+        && data.version is int && data.version >= 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOpportunity(data) {
+      return data.keys().hasAll(['code', 'title', 'relatedType', 'relatedId', 'value', 'stage', 'probability', 'expectedCloseDate', 'assignedToUid', 'ownerId', 'version', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'code', 'title', 'relatedType', 'relatedId', 'relatedName', 'value', 'stage',
+          'probability', 'expectedCloseDate', 'assignedToUid', 'assignedToName', 'notes',
+          'ownerId', 'version', 'createdAt', 'updatedAt'
+        ])
+        && isRequiredString(data, 'code', 4, 24)
+        && data.code.matches('^OP-[0-9]{6}$')
+        && isRequiredString(data, 'title', 1, 180)
+        && data.relatedType in ['Lead', 'Client']
+        && isValidId(data.relatedId)
+        && isOptionalString(data, 'relatedName', 140)
+        && data.value is number && data.value >= 0
+        && data.stage in ['Discovery', 'Proposal', 'Negotiation', 'Closed Won', 'Closed Lost']
+        && data.probability is int && data.probability >= 0 && data.probability <= 100
+        && isRequiredString(data, 'expectedCloseDate', 4, 32)
+        && isValidId(data.assignedToUid)
+        && isOptionalString(data, 'assignedToName', 120)
+        && isOptionalString(data, 'notes', 2000)
+        && isValidId(data.ownerId)
+        && data.version is int && data.version >= 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentRecord(data) {
+      return data.keys().hasAll(['fileName', 'mimeType', 'sizeBytes', 'relatedType', 'ownerId', 'assignedToUid', 'createdAt'])
+        && data.keys().hasOnly(['fileName', 'mimeType', 'sizeBytes', 'relatedType', 'relatedId', 'relatedName', 'category', 'notes', 'ownerId', 'assignedToUid', 'uploadedByName', 'createdAt'])
+        && isRequiredString(data, 'fileName', 1, 200)
+        && isRequiredString(data, 'mimeType', 1, 120)
+        && data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 26214400
+        && data.relatedType in ['Lead', 'Client', 'Task', 'Company']
+        && isOptionalString(data, 'relatedId', 128)
+        && isOptionalString(data, 'relatedName', 140)
+        && isOptionalString(data, 'category', 60)
+        && isOptionalString(data, 'notes', 600)
+        && isValidId(data.ownerId)
+        && isValidId(data.assignedToUid)
+        && isOptionalString(data, 'uploadedByName', 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['type', 'title', 'message', 'recipientUid', 'read', 'createdAt'])
+        && data.keys().hasOnly(['type', 'title', 'message', 'recipientUid', 'relatedType', 'relatedId', 'read', 'createdAt'])
+        && data.type in ['New Lead Assigned', 'New Task Assigned', 'Follow-up Reminder', 'Meeting Reminder', 'Overdue Task', 'Client Update', 'Task Completed', 'Important Announcement']
+        && isRequiredString(data, 'title', 1, 160)
+        && isRequiredString(data, 'message', 1, 600)
+        && isValidId(data.recipientUid)
+        && isOptionalString(data, 'relatedType', 40)
+        && isOptionalString(data, 'relatedId', 128)
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['action', 'entityType', 'entityId', 'summary', 'actorUid', 'createdAt'])
+        && data.keys().hasOnly(['action', 'entityType', 'entityId', 'summary', 'actorUid', 'actorName', 'createdAt'])
+        && isRequiredString(data, 'action', 1, 80)
+        && isRequiredString(data, 'entityType', 1, 60)
+        && isRequiredString(data, 'entityId', 1, 128)
+        && isRequiredString(data, 'summary', 1, 500)
+        && isValidId(data.actorUid)
+        && isOptionalString(data, 'actorName', 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCompanySettings(data) {
+      return data.keys().hasAll(['companyName', 'currency', 'dateFormat', 'timeFormat', 'updatedAt'])
+        && data.keys().hasOnly(['companyName', 'tagline', 'email', 'phone', 'address', 'currency', 'dateFormat', 'timeFormat', 'updatedAt'])
+        && isRequiredString(data, 'companyName', 1, 140)
+        && isOptionalString(data, 'tagline', 200)
+        && isOptionalString(data, 'email', 180)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'address', 300)
+        && isRequiredString(data, 'currency', 1, 12)
+        && isRequiredString(data, 'dateFormat', 1, 32)
+        && data.timeFormat in ['12h', '24h']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCounter(data) {
+      return data.keys().hasAll(['prefix', 'value', 'updatedAt'])
+        && data.keys().hasOnly(['prefix', 'value', 'updatedAt'])
+        && isRequiredString(data, 'prefix', 2, 8)
+        && data.value is int && data.value >= 1
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Connection check doc
+    match /test/connection {
+      allow get: if isVerified();
+    }
+
+    // Admin registry (Strictly admin-managed)
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isBootstrapAdmin();
+      allow create, update, delete: if isVerified() && isValidId(adminId) && isBootstrapAdmin();
+    }
+
+    // Users (PII isolated to owner or admin; role self-escalation blocked)
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrapAdmin() || (isVerified() && resource.data.uid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().role == 'Employee'
+            && incoming().visibilityScope == 'Own Records'
+          )
+        );
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'department', 'designation', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(userId) && isAdmin();
+    }
+
+    // Leads
+    match /leads/{leadId} {
+      allow get: if isVerified() && isValidId(leadId) && (isAdmin() || existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid);
+      allow list: if isVerified() && (isBootstrapAdmin() || resource.data.ownerId == request.auth.uid || resource.data.assignedToUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(leadId)
+        && isValidLead(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().version == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(leadId)
+        && isValidLead(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().version == existing().version + 1
+        && (
+          isAdmin()
+          || (
+            existing().status != 'Converted'
+            && (existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid)
+            && (
+              // Action: Edit lead details
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'leadName', 'companyName', 'contactPerson', 'phone', 'altPhone', 'email',
+                'whatsapp', 'website', 'address', 'country', 'city', 'industry', 'leadSource',
+                'leadCategory', 'interestedProduct', 'status', 'priority', 'estimatedValue',
+                'assignedToUid', 'assignedToName', 'description', 'notes', 'nextFollowUpDate',
+                'version', 'isDeleted', 'updatedAt'
+              ])
+              // Action: Atomic Lead-to-Client conversion
+              || (
+                incoming().status == 'Converted'
+                && isValidId(incoming().convertedClientId)
+                && existsAfter(/databases/$(database)/documents/clients/$(incoming().convertedClientId))
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'convertedClientId', 'version', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if isVerified() && isValidId(leadId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Clients
+    match /clients/{clientId} {
+      allow get: if isVerified() && isValidId(clientId) && (isAdmin() || existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid);
+      allow list: if isVerified() && (isBootstrapAdmin() || resource.data.ownerId == request.auth.uid || resource.data.assignedToUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(clientId)
+        && isValidClient(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().version == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(clientId)
+        && isValidClient(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().version == existing().version + 1
+        && (
+          isAdmin()
+          || (
+            (existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'clientName', 'companyName', 'clientType', 'contactPerson', 'phone', 'altPhone',
+              'email', 'whatsapp', 'website', 'billingAddress', 'officeAddress', 'country', 'city',
+              'industry', 'tin', 'binVat', 'clientCategory', 'status', 'assignedToUid', 'assignedToName',
+              'notes', 'version', 'isDeleted', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(clientId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Contacts (Client child contacts)
+    match /contacts/{contactId} {
+      allow get: if isVerified() && isValidId(contactId) && (isAdmin() || existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid);
+      allow list: if isVerified() && (isBootstrapAdmin() || resource.data.ownerId == request.auth.uid || resource.data.assignedToUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(contactId)
+        && isValidContact(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/clients/$(incoming().clientId));
+      allow update: if isVerified()
+        && isValidId(contactId)
+        && isValidContact(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().clientId == existing().clientId
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            (existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'contactName', 'designation', 'department', 'phone', 'email',
+              'whatsapp', 'linkedin', 'isPrimary', 'notes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(contactId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Follow-ups
+    match /followups/{followUpId} {
+      allow get: if isVerified() && isValidId(followUpId) && (isAdmin() || existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid);
+      allow list: if isVerified() && (isBootstrapAdmin() || resource.data.ownerId == request.auth.uid || resource.data.assignedToUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(followUpId)
+        && isValidFollowUp(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().version == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(followUpId)
+        && isValidFollowUp(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().version == existing().version + 1
+        && (
+          isAdmin()
+          || (
+            existing().status != 'Completed'
+            && (existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid)
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'followUpDate', 'followUpTime', 'nextAction', 'description', 'reminderOption', 'version', 'updatedAt'])
+            )
+          )
+        );
+      allow delete: if isVerified() && isValidId(followUpId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Tasks
+    match /tasks/{taskId} {
+      allow get: if isVerified() && isValidId(taskId) && (isAdmin() || existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid);
+      allow list: if isVerified() && (isBootstrapAdmin() || resource.data.ownerId == request.auth.uid || resource.data.assignedToUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(taskId)
+        && isValidTask(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().version == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(taskId)
+        && isValidTask(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().version == existing().version + 1
+        && (
+          isAdmin()
+          || (
+            existing().status != 'Completed'
+            && (
+              (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'dueDate', 'startDate', 'priority', 'status', 'assignedToUid', 'assignedToName', 'completionDate', 'completionNotes', 'version', 'updatedAt']))
+              || (existing().assignedToUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completionDate', 'completionNotes', 'version', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isVerified() && isValidId(taskId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Activities (Append-only chronological timeline)
+    match /activities/{activityId} {
+      allow get: if isVerified() && isValidId(activityId) && (isAdmin() || existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid);
+      allow list: if isVerified() && (isBootstrapAdmin() || resource.data.ownerId == request.auth.uid || resource.data.assignedToUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(activityId)
+        && isValidActivity(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(activityId) && isAdmin();
+    }
+
+    // Meetings
+    match /meetings/{meetingId} {
+      allow get: if isVerified() && isValidId(meetingId) && (isAdmin() || existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid);
+      allow list: if isVerified() && (isBootstrapAdmin() || resource.data.ownerId == request.auth.uid || resource.data.assignedToUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(meetingId)
+        && isValidMeeting(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().version == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(meetingId)
+        && isValidMeeting(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().version == existing().version + 1
+        && (
+          isAdmin()
+          || (
+            (existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'meetingType', 'meetingDate', 'startTime', 'endTime', 'location',
+              'meetingLink', 'participants', 'agenda', 'minutes', 'outcome', 'nextMeetingDate',
+              'status', 'version', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(meetingId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Sales Opportunities
+    match /opportunities/{opportunityId} {
+      allow get: if isVerified() && isValidId(opportunityId) && (isAdmin() || existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid);
+      allow list: if isVerified() && (isBootstrapAdmin() || resource.data.ownerId == request.auth.uid || resource.data.assignedToUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(opportunityId)
+        && isValidOpportunity(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().version == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(opportunityId)
+        && isValidOpportunity(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().version == existing().version + 1
+        && (
+          isAdmin()
+          || (
+            (existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'value', 'stage', 'probability', 'expectedCloseDate', 'notes', 'version', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(opportunityId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Document Metadata
+    match /documents/{documentId} {
+      allow get: if isVerified() && isValidId(documentId) && (isAdmin() || existing().ownerId == request.auth.uid || existing().assignedToUid == request.auth.uid);
+      allow list: if isVerified() && (isBootstrapAdmin() || resource.data.ownerId == request.auth.uid || resource.data.assignedToUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(documentId)
+        && isValidDocumentRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(documentId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // Notifications (Strictly recipient-scoped)
+    match /notifications/{notificationId} {
+      allow get: if isVerified() && isValidId(notificationId) && (existing().recipientUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (isBootstrapAdmin() || resource.data.recipientUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().createdAt == request.time
+        && (isAdmin() || incoming().recipientUid == request.auth.uid);
+      allow update: if isVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().createdAt == existing().createdAt
+        && (isAdmin() || (existing().recipientUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read'])));
+      allow delete: if isVerified() && isValidId(notificationId) && (existing().recipientUid == request.auth.uid || isAdmin());
+    }
+
+    // Audit Logs (Immutable append-only)
+    match /audit_logs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && isAdmin();
+      allow list: if isBootstrapAdmin();
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Company Settings
+    match /settings/{settingId} {
+      allow get: if isVerified() && isValidId(settingId);
+      allow create, update: if isVerified() && isValidId(settingId) && isAdmin() && isValidCompanySettings(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Atomic Sequence Counters
+    match /counters/{counterId} {
+      allow get: if isVerified() && isValidId(counterId);
+      allow create: if isVerified() && isValidId(counterId) && isValidCounter(incoming()) && incoming().value == 1 && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(counterId) && isValidCounter(incoming()) && incoming().prefix == existing().prefix && incoming().value == existing().value + 1 && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['value', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}
